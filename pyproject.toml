@@ -1,0 +1,20 @@
+[build-system]
+requires=["setuptools>=61"]
+build-backend="setuptools.build_meta"
+
+[project]
+name="ai-personal-finance-copilot"
+version="1.0.0"
+description="Personal finance copilot: accounts, transaction import with explainable categorisation, budgets and alerts, recurring detection, savings goals, net worth, deterministic insights and what-if projections"
+readme="README.md"
+requires-python=">=3.10"
+license={text="MIT"}
+authors=[{name="Arun Patil"}]
+keywords=["personal-finance","fintech","budgeting","categorisation","savings-goals","net-worth"]
+dependencies=[]
+
+[project.scripts]
+finance-copilot="finance_copilot.cli:main"
+
+[tool.setuptools.packages.find]
+include=["finance_copilot*"]
