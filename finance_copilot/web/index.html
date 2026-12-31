@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personal Finance Copilot — Demo</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:2rem auto;max-width:1080px;padding:0 1rem;color:#17202a;background:#f7f9fb}
+  h1{margin-bottom:.2rem}.sub{color:#5d6d7e;margin-top:0}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1rem;margin:1rem 0}
+  .card{background:#fff;border:1px solid #dfe6ec;border-radius:10px;padding:1rem}
+  .card b{font-size:1.35rem;display:block}.card span{color:#5d6d7e;font-size:.85rem}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #dfe6ec;border-radius:10px;overflow:hidden}
+  th,td{padding:.5rem .7rem;text-align:left;border-bottom:1px solid #eef2f5;font-size:.92rem}
+  .bar{height:8px;background:#eef2f5;border-radius:99px;min-width:90px}.bar i{display:block;height:100%;background:#1e8449;border-radius:99px}
+  .bar i.warn{background:#d4ac0d}.bar i.over{background:#c0392b}
+  .insight{background:#fff;border-left:4px solid #2e86c1;border-radius:6px;padding:.6rem .9rem;margin:.5rem 0}
+  .insight.alert{border-color:#c0392b}.insight.warning{border-color:#d4ac0d}.insight.positive{border-color:#1e8449}
+  form{background:#fff;border:1px solid #dfe6ec;border-radius:10px;padding:1rem;margin:1rem 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem}
+  input,button{padding:.55rem;border:1px solid #c9d4de;border-radius:8px;font:inherit}
+  button{background:#1e8449;color:#fff;border:0;cursor:pointer}
+  .note{color:#5d6d7e;font-size:.88rem}.neg{color:#c0392b}.pos{color:#1e8449}
+</style>
+</head>
+<body>
+<h1>Personal Finance Copilot</h1>
+<p class="sub">Budgets, recurring payments, goals and explainable insights.
+<strong>Demo data is fictional. Educational only — not financial advice.</strong></p>
+
+<div class="cards" id="cards"></div>
+
+<h2>Insights (every one names its rule and evidence)</h2>
+<div id="insights"></div>
+
+<h2>Budgets this month</h2>
+<table><thead><tr><th>Category</th><th>Spent / limit</th><th></th><th>Status</th></tr></thead>
+<tbody id="budgets"></tbody></table>
+
+<h2>Savings goals</h2>
+<div class="cards" id="goals"></div>
+
+<h2>Recent transactions</h2>
+<table><thead><tr><th>Date</th><th>Description</th><th>Category (why)</th><th>Amount</th></tr></thead>
+<tbody id="txns"></tbody></table>
+
+<h2>What-if: save monthly for N years</h2>
+<form id="whatif">
+  <input name="monthly_saving" type="number" min="0" step="any" placeholder="Monthly saving" required>
+  <input name="years" type="number" min="1" max="60" step="any" placeholder="Years" required>
+  <input name="annual_return" type="number" step="any" placeholder="Assumed return % p.a." value="8">
+  <button>Project</button>
+</form>
+<p class="note" id="projection"></p>
+
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
+  ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Number(n || 0).toLocaleString("en-IN", {maximumFractionDigits: 0});
+
+async function load() {
+  const [a, ins, budgets, goals, txns, worth] = await Promise.all([
+    fetch("/api/analytics").then(r => r.json()),
+    fetch("/api/insights").then(r => r.json()),
+    fetch("/api/budgets").then(r => r.json()),
+    fetch("/api/goals").then(r => r.json()),
+    fetch("/api/transactions?limit=15").then(r => r.json()),
+    fetch("/api/net-worth").then(r => r.json())]);
+  document.getElementById("cards").innerHTML = [
+    [fmt(worth.net_worth), "net worth"], [fmt(worth.assets), "assets"],
+    [fmt(worth.liabilities), "liabilities (owed)"],
+    [a.savings_rate_pct === null ? "-" : a.savings_rate_pct + "%", "savings rate (all demo data)"],
+    [fmt(a.income), "income tracked"], [fmt(a.expenses), "expenses tracked"],
+  ].map(([v, l]) => `<div class="card"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  document.getElementById("insights").innerHTML = ins.insights.map(i =>
+    `<div class="insight ${esc(i.severity)}"><strong>${esc(i.rule)}</strong> — ${esc(i.message)}</div>`).join("")
+    || '<p class="note">No insights yet — add transactions.</p>';
+  document.getElementById("budgets").innerHTML = budgets.budgets.map(b => `<tr>
+    <td>${esc(b.category)}</td><td>${fmt(b.spent)} / ${fmt(b.monthly_limit)}</td>
+    <td><div class="bar"><i class="${b.status === "over" ? "over" : b.status === "warning" ? "warn" : ""}"
+      style="width:${Math.min(100, b.pct_used)}%"></i></div></td>
+    <td>${esc(b.status)} (${esc(b.pct_used)}%)</td></tr>`).join("");
+  document.getElementById("goals").innerHTML = goals.map(g =>
+    `<div class="card"><b>${esc(g.progress_pct)}%</b><span>${esc(g.name)} — ${fmt(g.saved_amount)} of ${fmt(g.target_amount)}${g.required_monthly ? `, needs ~${fmt(g.required_monthly)}/month` : ""}</span></div>`).join("");
+  document.getElementById("txns").innerHTML = txns.map(t => `<tr>
+    <td>${esc(t.date)}</td><td>${esc(t.description)}</td>
+    <td>${esc(t.category)}<br><small>${esc(t.category_reason)}</small></td>
+    <td class="${t.amount < 0 ? "neg" : "pos"}">${fmt(t.amount)}</td></tr>`).join("");
+}
+document.getElementById("whatif").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const res = await fetch("/api/what-if", {method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({monthly_saving: Number(f.get("monthly_saving")),
+      years: Number(f.get("years")),
+      annual_return: Number(f.get("annual_return")) / 100})});
+  const body = await res.json();
+  document.getElementById("projection").textContent = res.ok
+    ? `Projected balance ${fmt(body.final_balance)} (contributed ${fmt(body.total_contributed)}, ` +
+      `growth ${fmt(body.growth)} at an assumed ${(100 * body.annual_return_assumed).toFixed(1)}% p.a.). ` +
+      body.disclaimer
+    : "Error: " + (body.error || res.status);
+});
+load();
+</script>
+</body>
+</html>
